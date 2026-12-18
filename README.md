@@ -1,56 +1,66 @@
-# Welcome to your Expo app 👋
+# Repaso 📚
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+App móvil para estudiar: organiza tus asignaturas, guarda apuntes, memoriza con **flashcards de repetición espaciada**, concéntrate con un **Pomodoro** y sigue tu progreso con estadísticas y rachas. Funciona sin conexión: todos los datos se guardan en el dispositivo.
 
-## Get started
+> Nombre provisional. Proyecto de portafolio hecho con React Native + Expo.
 
-1. Install dependencies
+## Funciones
 
-   ```bash
-   npm install
-   ```
+- **Asignaturas** con color propio, cada una con sus apuntes y sus tarjetas.
+- **Apuntes** con búsqueda.
+- **Flashcards** con un algoritmo de repetición espaciada (variante de SM-2, como Anki): cada respuesta (*Otra vez / Difícil / Bien / Fácil*) decide cuándo vuelve la tarjeta.
+- **Repaso diario** con límite configurable de tarjetas nuevas al día.
+- **Pomodoro** ligado a una asignatura. El tiempo se calcula con marcas de tiempo, así que es correcto aunque se bloquee la pantalla, y el estado sobrevive al cierre de la app.
+- **Progreso**: racha actual y mejor racha, minutos por asignatura (últimos 7 días), estado de las tarjetas y calendario de actividad.
+- **Recordatorio diario** con notificaciones locales.
+- Modo claro y oscuro automático.
 
-2. Start the app
+## Tecnología
 
-   ```bash
-   npx expo start
-   ```
+| | |
+|---|---|
+| Framework | Expo SDK 58 · React Native 0.88 · React 19 (React Compiler) |
+| Lenguaje | TypeScript (estricto) |
+| Navegación | Expo Router (pestañas nativas + stack) |
+| Datos | SQLite local (`expo-sqlite`) con migraciones versionadas |
+| Notificaciones | `expo-notifications` (solo locales) |
+| Tests | Jest (`jest-expo`) |
 
-In the output, you'll find options to open the app in a
+## Estructura
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+src/
+  app/            Pantallas (Expo Router: cada archivo es una ruta)
+    (tabs)/       Hoy · Asignaturas · Pomodoro · Progreso
+    subject/      Detalle y edición de asignatura
+    note/ card/   Edición de apuntes y tarjetas
+    review.tsx    Sesión de repaso
+    settings.tsx  Ajustes
+  components/     Componentes de interfaz reutilizables
+  db/             Migraciones y consultas SQLite
+  lib/            Lógica pura y testeada: srs (SM-2), pomodoro, fechas/rachas
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+La lógica importante (algoritmo de repaso, temporizador y rachas) está en funciones puras dentro de `src/lib`, separadas de la interfaz y cubiertas por tests.
 
-### Other setup steps
+## Desarrollo
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+npm install
+npm start          # abre Expo; escanea el QR con la app Expo Go en tu móvil Android
+npm test           # tests unitarios
+npm run typecheck  # comprobación de tipos
+npm run lint
+```
 
-## Learn more
+También puedes abrir una vista previa en el navegador con `npx expo start --web` (pulsando `w`).
 
-To learn more about developing your project with Expo, look at the following resources:
+## Publicación (Google Play)
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Las builds se generan en la nube con EAS, sin necesidad de Android Studio:
 
-## Join the community
+```bash
+npx eas-cli@latest build --platform android --profile production
+```
 
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Antes de la primera subida hay que confirmar el ID de paquete (`android.package` en `app.json`, ahora `com.repaso.estudio`), porque **no se puede cambiar después**.
