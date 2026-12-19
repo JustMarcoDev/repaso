@@ -6,14 +6,20 @@ App móvil para estudiar: organiza tus asignaturas, guarda apuntes, memoriza con
 
 ## Funciones
 
-- **Asignaturas** con color propio, cada una con sus apuntes y sus tarjetas.
-- **Apuntes** con búsqueda.
+- **Asignaturas** con icono (más de 50) y color (24) a elegir.
+- **Temas o bloques** opcionales dentro de cada asignatura, cada uno con sus **PDFs**, **notas** y **tarjetas**, y repaso por tema. Lo que no tiene tema queda en «General».
+- **PDFs** guardados dentro de la app y abiertos con el visor del móvil.
+- **Notas** con búsqueda.
 - **Flashcards** con un algoritmo de repetición espaciada (variante de SM-2, como Anki): cada respuesta (*Otra vez / Difícil / Bien / Fácil*) decide cuándo vuelve la tarjeta.
-- **Repaso diario** con límite configurable de tarjetas nuevas al día.
-- **Pomodoro** ligado a una asignatura. El tiempo se calcula con marcas de tiempo, así que es correcto aunque se bloquee la pantalla, y el estado sobrevive al cierre de la app.
+- **Repaso** diario, por asignatura o por tema, con límite configurable de tarjetas nuevas al día.
+- **Enfoque** en dos modos:
+  - **Pomodoro** (cuenta atrás) con estudio y descanso.
+  - **Cronómetro**: al pausar, pregunta si vas a descansar, solo pausas o terminas la sesión.
+  El tiempo se calcula con marcas de tiempo, así que es correcto aunque se bloquee la pantalla, y el estado sobrevive al cierre de la app.
 - **Progreso**: racha actual y mejor racha, minutos por asignatura (últimos 7 días), estado de las tarjetas y calendario de actividad.
+- **Perfil** con nombre y avatar, resumen de estadísticas y 15 **logros** con progreso.
 - **Recordatorio diario** con notificaciones locales.
-- Modo claro y oscuro automático.
+- Modo claro y oscuro automático, transiciones animadas y pestañas nativas.
 
 ## Tecnología
 
@@ -23,7 +29,9 @@ App móvil para estudiar: organiza tus asignaturas, guarda apuntes, memoriza con
 | Lenguaje | TypeScript (estricto) |
 | Navegación | Expo Router (pestañas nativas + stack) |
 | Datos | SQLite local (`expo-sqlite`) con migraciones versionadas |
+| Archivos | `expo-file-system`, `expo-document-picker`, `expo-sharing` |
 | Notificaciones | `expo-notifications` (solo locales) |
+| Iconos | Material Community Icons (`@expo/vector-icons`) |
 | Tests | Jest (`jest-expo`) |
 
 ## Estructura
@@ -31,17 +39,20 @@ App móvil para estudiar: organiza tus asignaturas, guarda apuntes, memoriza con
 ```
 src/
   app/            Pantallas (Expo Router: cada archivo es una ruta)
-    (tabs)/       Hoy · Asignaturas · Pomodoro · Progreso
+    (tabs)/       Hoy · Asignaturas · Enfoque · Progreso · Perfil
     subject/      Detalle y edición de asignatura
-    note/ card/   Edición de apuntes y tarjetas
+    topic/        Detalle y edición de tema
+    note/ card/   Edición de notas y tarjetas
+    profile/      Edición del perfil
     review.tsx    Sesión de repaso
     settings.tsx  Ajustes
   components/     Componentes de interfaz reutilizables
+  constants/      Tema (colores, espaciados) y catálogos de iconos
   db/             Migraciones y consultas SQLite
-  lib/            Lógica pura y testeada: srs (SM-2), pomodoro, fechas/rachas
+  lib/            Lógica pura y testeada: srs (SM-2), pomodoro, logros, fechas/rachas
 ```
 
-La lógica importante (algoritmo de repaso, temporizador y rachas) está en funciones puras dentro de `src/lib`, separadas de la interfaz y cubiertas por tests.
+La lógica importante (algoritmo de repaso, temporizador, logros y rachas) está en funciones puras dentro de `src/lib`, separadas de la interfaz y cubiertas por tests.
 
 ## Desarrollo
 
