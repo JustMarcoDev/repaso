@@ -22,28 +22,51 @@ Notifications.setNotificationHandler({
   }),
 });
 
+/** Canales de Android que se han podido crear. */
+const readyChannels = new Set<string>();
+
+/**
+ * Crea un canal de Android. Si falla (en Expo Go ocurre en algunas versiones de Android),
+ * no se rompe nada: el aviso se envía por el canal por defecto.
+ */
+async function ensureChannel(id: string, options: Notifications.NotificationChannelInput) {
+  if (Platform.OS !== 'android' || readyChannels.has(id)) return;
+  try {
+    await Notifications.setNotificationChannelAsync(id, options);
+    readyChannels.add(id);
+  } catch (e) {
+    console.warn(`No se pudo crear el canal de notificaciones "${id}"; se usará el canal por defecto.`, e);
+  }
+}
+
 async function ensureChannels() {
-  if (Platform.OS !== 'android') return;
-  await Notifications.setNotificationChannelAsync(CHANNEL_REMINDERS, {
+  await ensureChannel(CHANNEL_REMINDERS, {
     name: 'Recordatorio diario',
     importance: AndroidImportance.DEFAULT,
   });
-  await Notifications.setNotificationChannelAsync(CHANNEL_POMODORO, {
+  await ensureChannel(CHANNEL_POMODORO, {
     name: 'Pomodoro',
     importance: AndroidImportance.HIGH,
-    vibrationPattern: [0, 300, 200, 300],
   });
 }
+
+/** El canal propio si existe; si no, ninguno (Android usa el canal por defecto). */
+const channel = (id: string) => (readyChannels.has(id) ? { channelId: id } : {});
 
 /** Pide permiso (los canales deben existir antes en Android 13+). Devuelve si está concedido. */
 export async function ensureNotificationPermission(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
-  await ensureChannels();
-  const current = await Notifications.getPermissionsAsync();
-  if (current.status === 'granted') return true;
-  if (!current.canAskAgain) return false;
-  const asked = await Notifications.requestPermissionsAsync();
-  return asked.status === 'granted';
+  try {
+    await ensureChannels();
+    const current = await Notifications.getPermissionsAsync();
+    if (current.status === 'granted') return true;
+    if (!current.canAskAgain) return false;
+    const asked = await Notifications.requestPermissionsAsync();
+    return asked.status === 'granted';
+  } catch (e) {
+    console.warn('No se pudo comprobar el permiso de notificaciones.', e);
+    return false;
+  }
 }
 
 export async function scheduleDailyReminder(hour: number, minute: number) {
@@ -58,7 +81,7 @@ export async function scheduleDailyReminder(hour: number, minute: number) {
       type: Notifications.SchedulableTriggerInputTypes.DAILY,
       hour,
       minute,
-      channelId: CHANNEL_REMINDERS,
+      ...channel(CHANNEL_REMINDERS),
     },
   });
 }
@@ -79,7 +102,7 @@ export async function schedulePomodoroEnd(at: number, phase: 'work' | 'break') {
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: at,
-      channelId: CHANNEL_POMODORO,
+      ...channel(CHANNEL_POMODORO),
     },
   });
 }

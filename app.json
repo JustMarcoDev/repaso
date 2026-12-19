@@ -39,7 +39,8 @@
         {
           "color": "#5B4BDB"
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": false,

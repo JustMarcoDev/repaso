@@ -3,6 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Alert, StyleSheet, Switch, View } from 'react-native';
 
+import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { Card, Screen, Stepper } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -128,7 +129,12 @@ export default function SettingsScreen() {
         Acerca de
       </ThemedText>
       <Card>
-        <ThemedText>🔒 Tus datos se guardan solo en este teléfono. Repaso no tiene cuentas ni envía nada a internet.</ThemedText>
+        <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+          <Icon name="shield-lock-outline" color={theme.good} />
+          <ThemedText style={{ flex: 1 }}>
+            Tus datos se guardan solo en este teléfono. Repaso no tiene cuentas ni envía nada a internet.
+          </ThemedText>
+        </View>
         <ThemedText type="small" themeColor="textSecondary">
           Versión {Constants.expoConfig?.version ?? '—'}
         </ThemedText>

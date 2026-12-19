@@ -1,7 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Card, ColorDot, Screen } from '@/components/ui';
+import { Icon } from '@/components/icon';
+import { Card, ColorDot, Screen, TabHeader } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { cardStateCounts, getStreak, listSubjects, minutesByDay, reviewsByDay } from '@/db/repo';
 import { useFocusQuery } from '@/hooks/use-focus-query';
@@ -67,24 +68,28 @@ export default function StatsScreen() {
 
   return (
     <Screen tab>
-      <ThemedText type="title" style={{ paddingTop: Spacing.two }}>
-        Progreso
-      </ThemedText>
+      <TabHeader title="Progreso" />
 
       <View style={{ flexDirection: 'row', gap: Spacing.three }}>
         <Card style={{ flex: 1 }}>
           <ThemedText type="caption" themeColor="textSecondary">
             Racha actual
           </ThemedText>
-          <ThemedText type="subtitle" style={{ color: theme.streak }}>
-            🔥 {data.streak.current}
-          </ThemedText>
+          <View style={styles.statValue}>
+            <Icon name="fire" size={24} color={theme.streak} />
+            <ThemedText type="subtitle" style={{ color: theme.streak }}>
+              {data.streak.current}
+            </ThemedText>
+          </View>
         </Card>
         <Card style={{ flex: 1 }}>
           <ThemedText type="caption" themeColor="textSecondary">
             Mejor racha
           </ThemedText>
-          <ThemedText type="subtitle">🏆 {data.streak.best}</ThemedText>
+          <View style={styles.statValue}>
+            <Icon name="trophy-outline" size={24} color={theme.hard} />
+            <ThemedText type="subtitle">{data.streak.best}</ThemedText>
+          </View>
         </Card>
       </View>
 
@@ -201,6 +206,7 @@ export default function StatsScreen() {
 }
 
 const styles = StyleSheet.create({
+  statValue: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   chart: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two, marginTop: Spacing.two },
   barCol: { flex: 1, alignItems: 'center', gap: Spacing.one },
   barTrack: {

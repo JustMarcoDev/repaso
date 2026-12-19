@@ -4,17 +4,19 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { topicParam, TopicSelect } from '@/components/topic-select';
 import { Button, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { deleteCard, getCard, saveCard } from '@/db/repo';
 
 export default function EditCardScreen() {
-  const params = useLocalSearchParams<{ id?: string; subjectId: string }>();
+  const params = useLocalSearchParams<{ id?: string; subjectId: string; topicId?: string }>();
   const id = params.id ? Number(params.id) : undefined;
   const subjectId = Number(params.subjectId);
   const db = useSQLiteContext();
   const [front, setFront] = useState('');
   const [back, setBack] = useState('');
+  const [topicId, setTopicId] = useState(topicParam(params.topicId));
   const [added, setAdded] = useState(0);
   const frontRef = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -24,6 +26,7 @@ export default function EditCardScreen() {
       if (c) {
         setFront(c.front);
         setBack(c.back);
+        setTopicId(c.topicId);
       }
     });
   }, [db, id]);
@@ -31,7 +34,7 @@ export default function EditCardScreen() {
   const canSave = front.trim() !== '' && back.trim() !== '';
 
   const save = async (another: boolean) => {
-    await saveCard(db, { id, subjectId, front: front.trim(), back: back.trim() });
+    await saveCard(db, { id, subjectId, topicId, front: front.trim(), back: back.trim() });
     if (another) {
       setFront('');
       setBack('');
@@ -58,6 +61,7 @@ export default function EditCardScreen() {
 
   return (
     <Screen>
+      <TopicSelect subjectId={subjectId} value={topicId} onChange={setTopicId} />
       <TextField
         ref={frontRef}
         label="Anverso (pregunta)"
@@ -86,12 +90,12 @@ export default function EditCardScreen() {
       <View style={{ gap: Spacing.two }}>
         {id ? (
           <>
-            <Button title="Guardar" disabled={!canSave} onPress={() => save(false)} />
-            <Button title="Borrar tarjeta" variant="danger" onPress={remove} />
+            <Button title="Guardar" icon="check" disabled={!canSave} onPress={() => save(false)} />
+            <Button title="Borrar tarjeta" icon="trash-can-outline" variant="danger" onPress={remove} />
           </>
         ) : (
           <>
-            <Button title="Guardar y añadir otra" disabled={!canSave} onPress={() => save(true)} />
+            <Button title="Guardar y añadir otra" icon="plus" disabled={!canSave} onPress={() => save(true)} />
             <Button title="Guardar y cerrar" variant="secondary" disabled={!canSave} onPress={() => save(false)} />
           </>
         )}

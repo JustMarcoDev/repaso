@@ -1,64 +1,65 @@
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { Icon, IconBadge } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, ColorDot, EmptyState, ListRow, Screen } from '@/components/ui';
+import { Button, Card, EmptyState, ListRow, Screen, TabHeader } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { countReviewQueue, getStreak, listSubjects, minutesToday } from '@/db/repo';
+import { countReviewable, getSettings, getStreak, listSubjects, minutesToday } from '@/db/repo';
 import { useFocusQuery } from '@/hooks/use-focus-query';
 import { useTheme } from '@/hooks/use-theme';
+import { clock } from '@/lib/clock';
 
-function greeting(now = new Date()) {
-  const h = now.getHours();
-  if (h < 6) return 'Buenas noches';
-  if (h < 14) return 'Buenos días';
-  if (h < 21) return 'Buenas tardes';
+function greeting(hour: number) {
+  if (hour < 6) return 'Buenas noches';
+  if (hour < 14) return 'Buenos días';
+  if (hour < 21) return 'Buenas tardes';
   return 'Buenas noches';
 }
 
 export default function HomeScreen() {
   const theme = useTheme();
   const { data } = useFocusQuery(async (db) => ({
-    due: await countReviewQueue(db),
+    due: await countReviewable(db),
     streak: await getStreak(db),
     minutes: await minutesToday(db),
     subjects: await listSubjects(db),
+    settings: await getSettings(db),
+    hour: new Date(clock()).getHours(),
   }));
 
   if (!data) return <Screen tab>{null}</Screen>;
+  const { settings } = data;
   const pending = data.subjects.filter((s) => s.dueCount + s.newCount > 0);
+  const name = settings.profileName.trim();
 
   return (
     <Screen tab>
-      <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <ThemedText type="small" themeColor="textSecondary">
-            {greeting()}
-          </ThemedText>
-          <ThemedText type="title">Repaso</ThemedText>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Ajustes"
-          onPress={() => router.push('/settings')}
-          style={[styles.iconBtn, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
-          <ThemedText style={{ fontSize: 20 }}>⚙️</ThemedText>
-        </Pressable>
-      </View>
+      <TabHeader
+        subtitle={name ? `${greeting(data.hour)}, ${name}` : greeting(data.hour)}
+        title="Repaso"
+        right={<IconBadge name={settings.profileIcon} color={settings.profileColor} size={44} solid />}
+      />
 
       <View style={styles.statsRow}>
         <Card style={styles.stat}>
-          <ThemedText type="caption" themeColor="textSecondary">
-            Racha
-          </ThemedText>
+          <View style={styles.statLabel}>
+            <Icon name="fire" size={18} color={theme.streak} />
+            <ThemedText type="caption" themeColor="textSecondary">
+              Racha
+            </ThemedText>
+          </View>
           <ThemedText type="subtitle" style={{ color: theme.streak }}>
-            🔥 {data.streak.current} {data.streak.current === 1 ? 'día' : 'días'}
+            {data.streak.current} {data.streak.current === 1 ? 'día' : 'días'}
           </ThemedText>
         </Card>
         <Card style={styles.stat}>
-          <ThemedText type="caption" themeColor="textSecondary">
-            Estudiado hoy
-          </ThemedText>
+          <View style={styles.statLabel}>
+            <Icon name="clock-outline" size={18} color={theme.primary} />
+            <ThemedText type="caption" themeColor="textSecondary">
+              Hoy
+            </ThemedText>
+          </View>
           <ThemedText type="subtitle">{data.minutes} min</ThemedText>
         </Card>
       </View>
@@ -66,32 +67,36 @@ export default function HomeScreen() {
       {data.subjects.length === 0 ? (
         <Card>
           <EmptyState
-            emoji="📚"
+            icon="bookshelf"
             title="Empieza creando una asignatura"
-            text="Cada asignatura tiene sus apuntes y sus tarjetas de repaso."
-            action={<Button title="Crear asignatura" onPress={() => router.push('/subject/edit')} />}
+            text="Cada asignatura tiene sus temas, PDFs, notas y tarjetas de repaso."
+            action={<Button title="Crear asignatura" icon="plus" onPress={() => router.push('/subject/edit')} />}
           />
         </Card>
       ) : (
         <Card style={[styles.hero, { backgroundColor: theme.primary, borderColor: theme.primary }]}>
-          <ThemedText type="caption" style={{ color: theme.onPrimary, opacity: 0.85 }}>
-            Para hoy
-          </ThemedText>
+          <View style={styles.statLabel}>
+            <Icon name="cards-outline" size={18} color={theme.onPrimary} />
+            <ThemedText type="caption" style={{ color: theme.onPrimary, opacity: 0.85 }}>
+              Para hoy
+            </ThemedText>
+          </View>
           <ThemedText type="title" style={{ color: theme.onPrimary }}>
             {data.due === 0
-              ? '¡Todo al día! ✨'
+              ? '¡Todo al día!'
               : `${data.due} ${data.due === 1 ? 'tarjeta' : 'tarjetas'} para repasar`}
           </ThemedText>
           {data.due > 0 ? (
             <Button
               title="Empezar repaso"
+              icon="play"
               variant="secondary"
               style={{ alignSelf: 'flex-start', marginTop: Spacing.two }}
               onPress={() => router.push('/review')}
             />
           ) : (
             <ThemedText style={{ color: theme.onPrimary, opacity: 0.9 }}>
-              Añade tarjetas nuevas o haz un Pomodoro para seguir avanzando.
+              Añade tarjetas nuevas o haz una sesión de enfoque para seguir avanzando.
             </ThemedText>
           )}
         </Card>
@@ -102,12 +107,13 @@ export default function HomeScreen() {
           <ThemedText type="caption" themeColor="textSecondary">
             Asignaturas con repaso pendiente
           </ThemedText>
-          {pending.map((s) => (
+          {pending.map((s, i) => (
             <ListRow
               key={s.id}
+              index={i}
               title={s.name}
               subtitle={`${s.dueCount} pendientes · ${s.newCount} nuevas`}
-              left={<ColorDot color={s.color} />}
+              left={<IconBadge name={s.icon} color={s.color} size={40} />}
               onPress={() => router.push({ pathname: '/subject/[id]', params: { id: s.id } })}
             />
           ))}
@@ -118,16 +124,8 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', paddingTop: Spacing.two },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   statsRow: { flexDirection: 'row', gap: Spacing.three },
   stat: { flex: 1 },
+  statLabel: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   hero: { padding: Spacing.four, gap: Spacing.two },
 });

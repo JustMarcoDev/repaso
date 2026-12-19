@@ -2,11 +2,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown, SlideInRight } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, EmptyState, Screen } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
-import { getReviewQueue, recordReview, type Card as CardRow } from '@/db/repo';
+import { getReviewQueue, recordReview, type Card as CardRow, type Scope } from '@/db/repo';
 import { useTheme } from '@/hooks/use-theme';
 import { clock } from '@/lib/clock';
 import { formatInterval, GRADES, previewIntervals, type Grade } from '@/lib/srs';
@@ -16,8 +17,7 @@ const LABELS: Record<Grade, string> = { again: 'Otra vez', hard: 'Difícil', goo
 const REQUEUE_WINDOW_MS = 20 * 60_000;
 
 export default function ReviewScreen() {
-  const params = useLocalSearchParams<{ subjectId?: string }>();
-  const subjectId = params.subjectId ? Number(params.subjectId) : null;
+  const params = useLocalSearchParams<{ subjectId?: string; topicId?: string }>();
   const db = useSQLiteContext();
   const theme = useTheme();
 
@@ -30,8 +30,13 @@ export default function ReviewScreen() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    getReviewQueue(db, subjectId).then(setQueue);
-  }, [db, subjectId]);
+    const scope: Scope = params.topicId
+      ? { topicId: Number(params.topicId) }
+      : params.subjectId
+        ? { subjectId: Number(params.subjectId) }
+        : {};
+    getReviewQueue(db, scope).then(setQueue);
+  }, [db, params.subjectId, params.topicId]);
 
   if (!queue) return null;
   const card = queue[0];
@@ -43,7 +48,7 @@ export default function ReviewScreen() {
       <Screen>
         <Card>
           <EmptyState
-            emoji={reviewed ? '🎉' : '✨'}
+            icon={reviewed ? 'party-popper' : 'check-all'}
             title={reviewed ? '¡Sesión completada!' : 'No hay nada que repasar'}
             text={
               reviewed
@@ -87,6 +92,10 @@ export default function ReviewScreen() {
         </ThemedText>
       </View>
 
+      <Animated.View
+        key={`${card.id}-${stats.answers}`}
+        entering={SlideInRight.duration(260)}
+        style={{ flex: 1 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityHint={showBack ? undefined : 'Muestra la respuesta'}
@@ -97,17 +106,23 @@ export default function ReviewScreen() {
           {card.front}
         </ThemedText>
         {showBack && (
-          <>
+          <Animated.View entering={FadeInDown.duration(220)} style={{ gap: Spacing.three }}>
             <View style={[styles.divider, { backgroundColor: theme.border }]} />
             <ThemedText type="heading" style={[styles.cardText, { fontWeight: 500 }]}>
               {card.back}
             </ThemedText>
-          </>
+          </Animated.View>
+        )}
+        {!showBack && (
+          <ThemedText type="small" themeColor="textSecondary" style={styles.cardText}>
+            Toca la tarjeta para ver la respuesta
+          </ThemedText>
         )}
       </Pressable>
+      </Animated.View>
 
       {preview ? (
-        <View style={styles.grades}>
+        <Animated.View entering={FadeIn.duration(180)} style={styles.grades}>
           {GRADES.map((g) => (
             <Pressable
               key={g}
@@ -127,9 +142,9 @@ export default function ReviewScreen() {
               </ThemedText>
             </Pressable>
           ))}
-        </View>
+        </Animated.View>
       ) : (
-        <Button title="Mostrar respuesta" onPress={reveal} />
+        <Button title="Mostrar respuesta" icon="eye-outline" onPress={reveal} />
       )}
     </Screen>
   );

@@ -68,6 +68,39 @@ const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
       );
     `);
   },
+
+  // v2: icono de asignatura, temas (bloques) y documentos PDF
+  async (db) => {
+    await db.execAsync(`
+      ALTER TABLE subjects ADD COLUMN icon TEXT NOT NULL DEFAULT 'book-open-variant';
+
+      CREATE TABLE topics (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_topics_subject ON topics(subject_id);
+
+      ALTER TABLE notes ADD COLUMN topic_id INTEGER REFERENCES topics(id) ON DELETE CASCADE;
+      ALTER TABLE cards ADD COLUMN topic_id INTEGER REFERENCES topics(id) ON DELETE CASCADE;
+      CREATE INDEX idx_notes_topic ON notes(topic_id);
+      CREATE INDEX idx_cards_topic ON cards(topic_id);
+
+      CREATE TABLE documents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        topic_id INTEGER REFERENCES topics(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        size INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_documents_subject ON documents(subject_id);
+      CREATE INDEX idx_documents_topic ON documents(topic_id);
+    `);
+  },
 ];
 
 export const DATABASE_VERSION = MIGRATIONS.length;

@@ -9,18 +9,33 @@ export interface Subject {
   id: number;
   name: string;
   color: string;
+  icon: string;
 }
 
 export interface SubjectWithCounts extends Subject {
   cardCount: number;
   noteCount: number;
+  topicCount: number;
   dueCount: number;
   newCount: number;
+}
+
+export interface Topic {
+  id: number;
+  subjectId: number;
+  name: string;
+}
+
+export interface TopicWithCounts extends Topic {
+  noteCount: number;
+  cardCount: number;
+  documentCount: number;
 }
 
 export interface Note {
   id: number;
   subjectId: number;
+  topicId: number | null;
   title: string;
   body: string;
   updatedAt: number;
@@ -29,8 +44,31 @@ export interface Note {
 export interface Card extends SrsCard {
   id: number;
   subjectId: number;
+  topicId: number | null;
   front: string;
   back: string;
+}
+
+export interface DocumentRow {
+  id: number;
+  subjectId: number;
+  topicId: number | null;
+  name: string;
+  fileName: string;
+  size: number;
+  createdAt: number;
+}
+
+/** Ámbito de una consulta: toda la app, una asignatura o un tema. */
+export interface Scope {
+  subjectId?: number;
+  topicId?: number;
+}
+
+function scopeFilter(scope: Scope): { sql: string; args: number[] } {
+  if (scope.topicId !== undefined) return { sql: 'AND topic_id = ?', args: [scope.topicId] };
+  if (scope.subjectId !== undefined) return { sql: 'AND subject_id = ?', args: [scope.subjectId] };
+  return { sql: '', args: [] };
 }
 
 // ---------- Ajustes ----------
@@ -42,6 +80,9 @@ export const DEFAULT_SETTINGS = {
   reminderEnabled: false,
   reminderHour: 19,
   reminderMinute: 0,
+  profileName: '',
+  profileIcon: 'school',
+  profileColor: '#5B4BDB',
 };
 export type Settings = typeof DEFAULT_SETTINGS;
 
@@ -72,9 +113,10 @@ export async function setRaw(db: SQLiteDatabase, key: string, value: unknown) {
 
 export async function listSubjects(db: SQLiteDatabase, now = Date.now()): Promise<SubjectWithCounts[]> {
   return db.getAllAsync<SubjectWithCounts>(
-    `SELECT s.id, s.name, s.color,
+    `SELECT s.id, s.name, s.color, s.icon,
        (SELECT COUNT(*) FROM cards c WHERE c.subject_id = s.id) AS cardCount,
        (SELECT COUNT(*) FROM notes n WHERE n.subject_id = s.id) AS noteCount,
+       (SELECT COUNT(*) FROM topics t WHERE t.subject_id = s.id) AS topicCount,
        (SELECT COUNT(*) FROM cards c WHERE c.subject_id = s.id AND c.state != 'new' AND c.due <= ?) AS dueCount,
        (SELECT COUNT(*) FROM cards c WHERE c.subject_id = s.id AND c.state = 'new') AS newCount
      FROM subjects s
@@ -84,60 +126,124 @@ export async function listSubjects(db: SQLiteDatabase, now = Date.now()): Promis
 }
 
 export function getSubject(db: SQLiteDatabase, id: number) {
-  return db.getFirstAsync<Subject>('SELECT id, name, color FROM subjects WHERE id = ?', id);
+  return db.getFirstAsync<Subject>('SELECT id, name, color, icon FROM subjects WHERE id = ?', id);
 }
 
-export async function saveSubject(db: SQLiteDatabase, s: { id?: number; name: string; color: string }) {
+export async function saveSubject(db: SQLiteDatabase, s: { id?: number; name: string; color: string; icon: string }) {
   if (s.id) {
-    await db.runAsync('UPDATE subjects SET name = ?, color = ? WHERE id = ?', s.name, s.color, s.id);
+    await db.runAsync('UPDATE subjects SET name = ?, color = ?, icon = ? WHERE id = ?', s.name, s.color, s.icon, s.id);
     return s.id;
   }
   const r = await db.runAsync(
-    'INSERT INTO subjects (name, color, created_at) VALUES (?, ?, ?)',
+    'INSERT INTO subjects (name, color, icon, created_at) VALUES (?, ?, ?, ?)',
     s.name,
     s.color,
+    s.icon,
     Date.now(),
   );
   return r.lastInsertRowId;
 }
 
+async function documentFiles(db: SQLiteDatabase, column: 'subject_id' | 'topic_id', id: number) {
+  const rows = await db.getAllAsync<{ fileName: string }>(
+    `SELECT file_name AS fileName FROM documents WHERE ${column} = ?`,
+    id,
+  );
+  return rows.map((r) => r.fileName);
+}
+
+/** Borra la asignatura con todo su contenido. Devuelve los archivos PDF que hay que borrar del disco. */
 export async function deleteSubject(db: SQLiteDatabase, id: number) {
+  const files = await documentFiles(db, 'subject_id', id);
   await db.runAsync('DELETE FROM subjects WHERE id = ?', id);
+  return files;
+}
+
+// ---------- Temas ----------
+
+export function listTopics(db: SQLiteDatabase, subjectId: number) {
+  return db.getAllAsync<TopicWithCounts>(
+    `SELECT t.id, t.subject_id AS subjectId, t.name,
+       (SELECT COUNT(*) FROM notes n WHERE n.topic_id = t.id) AS noteCount,
+       (SELECT COUNT(*) FROM cards c WHERE c.topic_id = t.id) AS cardCount,
+       (SELECT COUNT(*) FROM documents d WHERE d.topic_id = t.id) AS documentCount
+     FROM topics t WHERE t.subject_id = ? ORDER BY t.position, t.id`,
+    subjectId,
+  );
+}
+
+export function getTopic(db: SQLiteDatabase, id: number) {
+  return db.getFirstAsync<Topic>('SELECT id, subject_id AS subjectId, name FROM topics WHERE id = ?', id);
+}
+
+export async function saveTopic(db: SQLiteDatabase, t: { id?: number; subjectId: number; name: string }) {
+  if (t.id) {
+    await db.runAsync('UPDATE topics SET name = ? WHERE id = ?', t.name, t.id);
+    return t.id;
+  }
+  const last = await db.getFirstAsync<{ p: number | null }>(
+    'SELECT MAX(position) AS p FROM topics WHERE subject_id = ?',
+    t.subjectId,
+  );
+  const r = await db.runAsync(
+    'INSERT INTO topics (subject_id, name, position, created_at) VALUES (?, ?, ?, ?)',
+    t.subjectId,
+    t.name,
+    (last?.p ?? 0) + 1,
+    Date.now(),
+  );
+  return r.lastInsertRowId;
+}
+
+/** Borra el tema con sus notas, tarjetas y PDFs. Devuelve los archivos que hay que borrar del disco. */
+export async function deleteTopic(db: SQLiteDatabase, id: number) {
+  const files = await documentFiles(db, 'topic_id', id);
+  await db.runAsync('DELETE FROM topics WHERE id = ?', id);
+  return files;
 }
 
 // ---------- Apuntes ----------
 
-export function listNotes(db: SQLiteDatabase, subjectId: number, search = '') {
+const NOTE_COLUMNS = 'id, subject_id AS subjectId, topic_id AS topicId, title, body, updated_at AS updatedAt';
+
+/** Apuntes de una asignatura: los de un tema, o los generales (`topicId` null). */
+export function listNotes(db: SQLiteDatabase, subjectId: number, topicId: number | null, search = '') {
   const like = `%${search.trim()}%`;
   return db.getAllAsync<Note>(
-    `SELECT id, subject_id AS subjectId, title, body, updated_at AS updatedAt
-     FROM notes WHERE subject_id = ? AND (title LIKE ? OR body LIKE ?)
+    `SELECT ${NOTE_COLUMNS} FROM notes
+     WHERE subject_id = ? AND topic_id IS ? AND (title LIKE ? OR body LIKE ?)
      ORDER BY updated_at DESC`,
     subjectId,
+    topicId,
     like,
     like,
   );
 }
 
 export function getNote(db: SQLiteDatabase, id: number) {
-  return db.getFirstAsync<Note>(
-    'SELECT id, subject_id AS subjectId, title, body, updated_at AS updatedAt FROM notes WHERE id = ?',
-    id,
-  );
+  return db.getFirstAsync<Note>(`SELECT ${NOTE_COLUMNS} FROM notes WHERE id = ?`, id);
 }
 
 export async function saveNote(
   db: SQLiteDatabase,
-  n: { id?: number; subjectId: number; title: string; body: string },
+  n: { id?: number; subjectId: number; topicId: number | null; title: string; body: string },
 ) {
   const now = Date.now();
   if (n.id) {
-    await db.runAsync('UPDATE notes SET title = ?, body = ?, updated_at = ? WHERE id = ?', n.title, n.body, now, n.id);
+    await db.runAsync(
+      'UPDATE notes SET title = ?, body = ?, topic_id = ?, updated_at = ? WHERE id = ?',
+      n.title,
+      n.body,
+      n.topicId,
+      now,
+      n.id,
+    );
     return n.id;
   }
   const r = await db.runAsync(
-    'INSERT INTO notes (subject_id, title, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO notes (subject_id, topic_id, title, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
     n.subjectId,
+    n.topicId,
     n.title,
     n.body,
     now,
@@ -152,11 +258,16 @@ export async function deleteNote(db: SQLiteDatabase, id: number) {
 
 // ---------- Tarjetas ----------
 
-const CARD_COLUMNS = `id, subject_id AS subjectId, front, back, state, ease,
+const CARD_COLUMNS = `id, subject_id AS subjectId, topic_id AS topicId, front, back, state, ease,
   interval_days AS intervalDays, reps, lapses, step, due`;
 
-export function listCards(db: SQLiteDatabase, subjectId: number) {
-  return db.getAllAsync<Card>(`SELECT ${CARD_COLUMNS} FROM cards WHERE subject_id = ? ORDER BY created_at DESC`, subjectId);
+/** Tarjetas de una asignatura: las de un tema, o las generales (`topicId` null). */
+export function listCards(db: SQLiteDatabase, subjectId: number, topicId: number | null) {
+  return db.getAllAsync<Card>(
+    `SELECT ${CARD_COLUMNS} FROM cards WHERE subject_id = ? AND topic_id IS ? ORDER BY created_at DESC`,
+    subjectId,
+    topicId,
+  );
 }
 
 export function getCard(db: SQLiteDatabase, id: number) {
@@ -165,18 +276,19 @@ export function getCard(db: SQLiteDatabase, id: number) {
 
 export async function saveCard(
   db: SQLiteDatabase,
-  c: { id?: number; subjectId: number; front: string; back: string },
+  c: { id?: number; subjectId: number; topicId: number | null; front: string; back: string },
 ) {
   if (c.id) {
-    await db.runAsync('UPDATE cards SET front = ?, back = ? WHERE id = ?', c.front, c.back, c.id);
+    await db.runAsync('UPDATE cards SET front = ?, back = ?, topic_id = ? WHERE id = ?', c.front, c.back, c.topicId, c.id);
     return c.id;
   }
   const now = Date.now();
   const s = newCardSrs(now);
   const r = await db.runAsync(
-    `INSERT INTO cards (subject_id, front, back, state, ease, interval_days, reps, lapses, step, due, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO cards (subject_id, topic_id, front, back, state, ease, interval_days, reps, lapses, step, due, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     c.subjectId,
+    c.topicId,
     c.front,
     c.back,
     s.state,
@@ -195,9 +307,41 @@ export async function deleteCard(db: SQLiteDatabase, id: number) {
   await db.runAsync('DELETE FROM cards WHERE id = ?', id);
 }
 
+// ---------- Documentos PDF ----------
+
+const DOCUMENT_COLUMNS = `id, subject_id AS subjectId, topic_id AS topicId, name, file_name AS fileName,
+  size, created_at AS createdAt`;
+
+export function listDocuments(db: SQLiteDatabase, subjectId: number, topicId: number | null) {
+  return db.getAllAsync<DocumentRow>(
+    `SELECT ${DOCUMENT_COLUMNS} FROM documents WHERE subject_id = ? AND topic_id IS ? ORDER BY created_at DESC`,
+    subjectId,
+    topicId,
+  );
+}
+
+export async function addDocument(
+  db: SQLiteDatabase,
+  d: { subjectId: number; topicId: number | null; name: string; fileName: string; size: number },
+) {
+  await db.runAsync(
+    'INSERT INTO documents (subject_id, topic_id, name, file_name, size, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    d.subjectId,
+    d.topicId,
+    d.name,
+    d.fileName,
+    d.size,
+    Date.now(),
+  );
+}
+
+export async function deleteDocument(db: SQLiteDatabase, id: number) {
+  await db.runAsync('DELETE FROM documents WHERE id = ?', id);
+}
+
 // ---------- Repaso ----------
 
-/** Cuántas tarjetas nuevas se han empezado hoy (para el límite diario). */
+/** Cuántas tarjetas nuevas se han empezado hoy (el límite diario es global). */
 async function newIntroducedToday(db: SQLiteDatabase, now: number) {
   const row = await db.getFirstAsync<{ n: number }>(
     `SELECT COUNT(DISTINCT card_id) AS n FROM reviews WHERE prev_state = 'new' AND reviewed_at >= ?`,
@@ -206,35 +350,36 @@ async function newIntroducedToday(db: SQLiteDatabase, now: number) {
   return row?.n ?? 0;
 }
 
-/** Tarjetas para repasar ahora: primero las pendientes, después las nuevas hasta el límite diario. */
-export async function getReviewQueue(db: SQLiteDatabase, subjectId: number | null, now = Date.now()) {
+async function remainingNewToday(db: SQLiteDatabase, now: number) {
   const { newPerDay } = await getSettings(db);
-  const filter = subjectId === null ? '' : 'AND subject_id = ?';
-  const args = subjectId === null ? [] : [subjectId];
+  return Math.max(0, newPerDay - (await newIntroducedToday(db, now)));
+}
 
+/** Tarjetas para repasar ahora en el ámbito dado: primero las pendientes, después las nuevas hasta el límite. */
+export async function getReviewQueue(db: SQLiteDatabase, scope: Scope, now = Date.now()) {
+  const f = scopeFilter(scope);
   const due = await db.getAllAsync<Card>(
-    `SELECT ${CARD_COLUMNS} FROM cards WHERE state != 'new' AND due <= ? ${filter} ORDER BY due`,
+    `SELECT ${CARD_COLUMNS} FROM cards WHERE state != 'new' AND due <= ? ${f.sql} ORDER BY due`,
     endOfDay(now),
-    ...args,
+    ...f.args,
   );
-  const newLimit = Math.max(0, newPerDay - (await newIntroducedToday(db, now)));
   const fresh = await db.getAllAsync<Card>(
-    `SELECT ${CARD_COLUMNS} FROM cards WHERE state = 'new' ${filter} ORDER BY created_at LIMIT ?`,
-    ...args,
-    newLimit,
+    `SELECT ${CARD_COLUMNS} FROM cards WHERE state = 'new' ${f.sql} ORDER BY created_at LIMIT ?`,
+    ...f.args,
+    await remainingNewToday(db, now),
   );
   return [...due, ...fresh];
 }
 
-export async function countReviewQueue(db: SQLiteDatabase, now = Date.now()) {
-  const { newPerDay } = await getSettings(db);
-  const due = await db.getFirstAsync<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM cards WHERE state != 'new' AND due <= ?`,
+/** Cuántas tarjetas hay para repasar ahora en el ámbito dado. */
+export async function countReviewable(db: SQLiteDatabase, scope: Scope = {}, now = Date.now()) {
+  const f = scopeFilter(scope);
+  const row = await db.getFirstAsync<{ due: number; fresh: number }>(
+    `SELECT SUM(state != 'new' AND due <= ?) AS due, SUM(state = 'new') AS fresh FROM cards WHERE 1 ${f.sql}`,
     endOfDay(now),
+    ...f.args,
   );
-  const fresh = await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM cards WHERE state = 'new'`);
-  const newLimit = Math.max(0, newPerDay - (await newIntroducedToday(db, now)));
-  return (due?.n ?? 0) + Math.min(fresh?.n ?? 0, newLimit);
+  return (row?.due ?? 0) + Math.min(row?.fresh ?? 0, await remainingNewToday(db, now));
 }
 
 /** Aplica la respuesta a la tarjeta y guarda el repaso en el historial, en una transacción. */
@@ -288,7 +433,7 @@ export async function minutesToday(db: SQLiteDatabase, now = Date.now()) {
   return Math.round((row?.sec ?? 0) / 60);
 }
 
-export async function pomodorosToday(db: SQLiteDatabase, now = Date.now()) {
+export async function sessionsToday(db: SQLiteDatabase, now = Date.now()) {
   const row = await db.getFirstAsync<{ n: number }>(
     'SELECT COUNT(*) AS n FROM study_sessions WHERE started_at >= ?',
     startOfDay(now),
@@ -300,15 +445,16 @@ export async function pomodorosToday(db: SQLiteDatabase, now = Date.now()) {
 
 const LOCAL_DAY = (col: string) => `date(${col} / 1000, 'unixepoch', 'localtime')`;
 
-export async function getStreak(db: SQLiteDatabase, now = Date.now()) {
+async function activeDays(db: SQLiteDatabase) {
   const rows = await db.getAllAsync<{ day: string }>(
     `SELECT DISTINCT ${LOCAL_DAY('reviewed_at')} AS day FROM reviews
      UNION SELECT DISTINCT ${LOCAL_DAY('started_at')} AS day FROM study_sessions`,
   );
-  return computeStreak(
-    rows.map((r) => r.day),
-    now,
-  );
+  return rows.map((r) => r.day);
+}
+
+export async function getStreak(db: SQLiteDatabase, now = Date.now()) {
+  return computeStreak(await activeDays(db), now);
 }
 
 /** Minutos estudiados por día y asignatura desde hace `days` días. */
@@ -348,3 +494,47 @@ export async function cardStateCounts(db: SQLiteDatabase) {
     mastered: row?.mastered ?? 0,
   };
 }
+
+/** Totales para el perfil y los logros. */
+export async function getProfileStats(db: SQLiteDatabase, now = Date.now()) {
+  const row = await db.getFirstAsync<{
+    studySec: number | null;
+    sessions: number;
+    reviews: number;
+    cards: number;
+    mastered: number;
+    subjects: number;
+    topics: number;
+    notes: number;
+    documents: number;
+  }>(
+    `SELECT
+       (SELECT SUM(duration_sec) FROM study_sessions) AS studySec,
+       (SELECT COUNT(*) FROM study_sessions) AS sessions,
+       (SELECT COUNT(*) FROM reviews) AS reviews,
+       (SELECT COUNT(*) FROM cards) AS cards,
+       (SELECT COUNT(*) FROM cards WHERE state = 'review' AND interval_days >= ?) AS mastered,
+       (SELECT COUNT(*) FROM subjects) AS subjects,
+       (SELECT COUNT(*) FROM topics) AS topics,
+       (SELECT COUNT(*) FROM notes) AS notes,
+       (SELECT COUNT(*) FROM documents) AS documents`,
+    MASTERED_INTERVAL,
+  );
+  const days = await activeDays(db);
+  const streak = computeStreak(days, now);
+  return {
+    studyMinutes: Math.round((row?.studySec ?? 0) / 60),
+    sessions: row?.sessions ?? 0,
+    reviews: row?.reviews ?? 0,
+    cards: row?.cards ?? 0,
+    mastered: row?.mastered ?? 0,
+    subjects: row?.subjects ?? 0,
+    topics: row?.topics ?? 0,
+    notes: row?.notes ?? 0,
+    documents: row?.documents ?? 0,
+    activeDays: days.length,
+    currentStreak: streak.current,
+    bestStreak: streak.best,
+  };
+}
+export type ProfileStats = Awaited<ReturnType<typeof getProfileStats>>;

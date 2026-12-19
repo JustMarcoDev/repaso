@@ -1,5 +1,9 @@
 import {
   advance,
+  elapsedMs,
+  finish,
+  setMode,
+  takeBreak,
   initialPomodoro,
   pause,
   remainingMs,
@@ -72,5 +76,61 @@ describe('pomodoro timer', () => {
     expect(s.status).toBe('idle');
     expect(s.phase).toBe('work');
     expect(remainingMs(s, T0)).toBe(25 * MIN);
+  });
+});
+
+describe('stopwatch mode', () => {
+  const sw = () => setMode(initialPomodoro(D), 'stopwatch', D);
+
+  it('switches mode only while idle, starting from zero', () => {
+    const s = sw();
+    expect(s.mode).toBe('stopwatch');
+    expect(elapsedMs(s, T0)).toBe(0);
+    const running = start(s, T0);
+    expect(setMode(running, 'countdown', D)).toBe(running);
+  });
+
+  it('counts up while running and freezes while paused', () => {
+    let s = start(sw(), T0);
+    expect(elapsedMs(s, T0 + 7 * MIN)).toBe(7 * MIN);
+    s = pause(s, T0 + 10 * MIN);
+    expect(elapsedMs(s, T0 + 50 * MIN)).toBe(10 * MIN);
+    s = start(s, T0 + 50 * MIN);
+    expect(elapsedMs(s, T0 + 55 * MIN)).toBe(15 * MIN);
+  });
+
+  it('never finishes on its own', () => {
+    const s = start(sw(), T0);
+    expect(advance(s, T0 + 600 * MIN, D).state).toBe(s);
+  });
+
+  it('"rest" records the studied time and starts the fixed break right away', () => {
+    let s = start(sw(), T0);
+    s = pause(s, T0 + 30 * MIN);
+    const { state, finished } = takeBreak(s, T0 + 31 * MIN, D);
+    expect(finished).toEqual({ startedAt: T0, durationSec: 30 * 60, subjectId: null });
+    expect(state.phase).toBe('break');
+    expect(state.status).toBe('running');
+    expect(remainingMs(state, T0 + 32 * MIN)).toBe(4 * MIN);
+  });
+
+  it('returns to an idle stopwatch at zero when the break ends', () => {
+    const s = takeBreak(pause(start(sw(), T0), T0 + 30 * MIN), T0 + 30 * MIN, D).state;
+    const { state, finished } = advance(s, T0 + 36 * MIN, D);
+    expect(finished).toBeNull();
+    expect(state).toMatchObject({ mode: 'stopwatch', phase: 'work', status: 'idle' });
+    expect(elapsedMs(state, T0 + 36 * MIN)).toBe(0);
+  });
+
+  it('"finish" records the studied time and resets without a break', () => {
+    const s = pause(start(sw(), T0), T0 + 20 * MIN);
+    const { state, finished } = finish(s, T0 + 21 * MIN, D);
+    expect(finished?.durationSec).toBe(20 * 60);
+    expect(state).toMatchObject({ mode: 'stopwatch', phase: 'work', status: 'idle' });
+  });
+
+  it('does not record less than a minute', () => {
+    const s = pause(start(sw(), T0), T0 + 30_000);
+    expect(finish(s, T0 + 30_000, D).finished).toBeNull();
   });
 });
