@@ -3,11 +3,15 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
+import { LogBox, useColorScheme } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import { migrateDbIfNeeded } from '@/db/migrations';
 import '@/lib/notifications';
+
+// Avisos de Expo Go sobre notificaciones push: la app solo usa notificaciones locales,
+// que sí funcionan en Expo Go, así que no afectan a nada.
+LogBox.ignoreLogs(['[expo-notifications]', '`expo-notifications` functionality is not fully supported in Expo Go']);
 
 export default function RootLayout() {
   // La app va en vertical; solo el reloj a pantalla completa permite girar.

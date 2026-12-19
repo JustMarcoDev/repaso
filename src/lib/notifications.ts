@@ -1,3 +1,4 @@
+import { isRunningInExpoGo } from 'expo';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
@@ -22,6 +23,12 @@ Notifications.setNotificationHandler({
   }),
 });
 
+/**
+ * En Expo Go, crear canales falla siempre (error de Expo Go en Android), así que ni se
+ * intenta: los avisos usan el canal por defecto. En la app instalada sí se crean.
+ */
+const IN_EXPO_GO = isRunningInExpoGo();
+
 /** Canales de Android que se han podido crear. */
 const readyChannels = new Set<string>();
 
@@ -30,7 +37,7 @@ const readyChannels = new Set<string>();
  * no se rompe nada: el aviso se envía por el canal por defecto.
  */
 async function ensureChannel(id: string, options: Notifications.NotificationChannelInput) {
-  if (Platform.OS !== 'android' || readyChannels.has(id)) return;
+  if (Platform.OS !== 'android' || IN_EXPO_GO || readyChannels.has(id)) return;
   try {
     await Notifications.setNotificationChannelAsync(id, options);
     readyChannels.add(id);
@@ -74,7 +81,7 @@ export async function scheduleDailyReminder(hour: number, minute: number) {
   await Notifications.scheduleNotificationAsync({
     identifier: REMINDER_ID,
     content: {
-      title: 'Es hora de repasar 📚',
+      title: 'Es hora de repasar',
       body: 'Tus tarjetas te esperan. ¡Mantén viva tu racha!',
     },
     trigger: {

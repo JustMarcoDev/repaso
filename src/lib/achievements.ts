@@ -2,6 +2,8 @@
 
 export interface AchievementStats {
   studyMinutes: number;
+  /** Duración de la sesión de estudio más larga. */
+  longestSessionMinutes: number;
   sessions: number;
   reviews: number;
   cards: number;
@@ -50,6 +52,10 @@ export const ACHIEVEMENTS: Achievement[] = [
   a('hours-50', 'Maratoniano', 'Estudia 50 horas', 'medal', 3000, (s) => s.studyMinutes),
   a('topics-5', 'Organizado', 'Crea 5 temas', 'folder-multiple-outline', 5, (s) => s.topics),
   a('first-pdf', 'Digitalizado', 'Sube tu primer PDF', 'file-pdf-box', 1, (s) => s.documents),
+  a('subjects-5', 'Multidisciplinar', 'Ten 5 asignaturas', 'school-outline', 5, (s) => s.subjects),
+  a('notes-10', 'Apuntes al día', 'Escribe 10 notas', 'notebook-edit-outline', 10, (s) => s.notes),
+  a('sessions-25', 'Constancia', 'Completa 25 sesiones de estudio', 'calendar-check', 25, (s) => s.sessions),
+  a('long-session', 'Sesión maratón', 'Estudia 2 horas seguidas en una sesión', 'run-fast', 120, (s) => s.longestSessionMinutes),
 ];
 
 export function computeAchievements(stats: AchievementStats) {

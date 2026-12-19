@@ -92,10 +92,9 @@ export default function FocusScreen() {
           onStyle={timer.setClockStyle}
           size={Math.min(width - Spacing.four * 2, 300)}
           active={focused}
-          elapsed={shown}
-          running={running}
-          label={label}
+          status={state.status}
           onStart={timer.start}
+          onPause={timer.pause}
           onStop={timer.stopClock}
         />
       ) : (
@@ -172,32 +171,30 @@ export default function FocusScreen() {
   );
 }
 
-/** Modo tiempo: la hora local siempre en marcha y, debajo, lo estudiado desde que se pulsó empezar. */
+/** Modo tiempo: solo la hora local, grande. Lo estudiado se cuenta por detrás y se avisa al detener. */
 function ClockMode({
   style,
   onStyle,
   size,
   active,
-  elapsed,
-  running,
-  label,
+  status,
   onStart,
+  onPause,
   onStop,
 }: {
   style: ClockStyle;
   onStyle: (s: ClockStyle) => void;
   size: number;
   active: boolean;
-  elapsed: number;
-  running: boolean;
-  label: string;
+  status: PomodoroState['status'];
   onStart: () => void;
+  onPause: () => void;
   onStop: () => void;
 }) {
   const theme = useTheme();
   return (
     <>
-      <Segmented<ClockStyle> value={style} onChange={onStyle} options={CLOCK_STYLES} />
+      <ChipSelect<ClockStyle> value={style} onChange={onStyle} options={CLOCK_STYLES} />
 
       <View style={styles.center}>
         <LiveClock
@@ -214,23 +211,20 @@ function ClockMode({
         />
       </View>
 
-      <View style={styles.elapsed}>
-        <View style={styles.phase}>
-          <Icon name={running ? 'record-circle-outline' : 'timer-outline'} size={16} color={theme.primary} />
-          <ThemedText type="caption" style={{ color: theme.primary }} numberOfLines={1}>
-            {running ? label : 'Tiempo estudiado'}
-          </ThemedText>
-        </View>
-        <ThemedText type="title" style={{ fontVariant: ['tabular-nums'] }} accessibilityRole="timer">
-          {formatClock(elapsed, false)}
-        </ThemedText>
-      </View>
-
       <View style={{ flexDirection: 'row', gap: Spacing.two, alignItems: 'center' }}>
-        {running ? (
-          <Button title="Detener" icon="stop" variant="danger" style={{ flex: 1 }} onPress={onStop} />
-        ) : (
+        {status === 'idle' ? (
           <Button title="Empezar" icon="play" style={{ flex: 1 }} onPress={onStart} />
+        ) : (
+          <>
+            <Button
+              title={status === 'running' ? 'Pausar' : 'Reanudar'}
+              icon={status === 'running' ? 'pause' : 'play'}
+              variant="secondary"
+              style={{ flex: 1 }}
+              onPress={status === 'running' ? onPause : onStart}
+            />
+            <Button title="Detener" icon="stop" variant="danger" style={{ flex: 1 }} onPress={onStop} />
+          </>
         )}
         <IconButton icon="fullscreen" label="Pantalla completa" onPress={() => router.push('/clock')} />
       </View>
@@ -252,5 +246,4 @@ const styles = StyleSheet.create({
   },
   fill: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   phase: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, maxWidth: 260 },
-  elapsed: { alignItems: 'center', gap: 2 },
 });

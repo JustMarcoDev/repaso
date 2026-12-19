@@ -1,5 +1,3 @@
-import { Platform } from 'react-native';
-
 /** Paleta de Repaso: violeta como color principal y naranja cálido para la racha. */
 export const Colors = {
   light: {
@@ -67,11 +65,6 @@ export const SubjectColors = [
   '#607D8B',
   '#455A64',
 ];
-
-export const Fonts = Platform.select({
-  ios: { sans: 'system-ui', rounded: 'ui-rounded', mono: 'ui-monospace' },
-  default: { sans: 'normal', rounded: 'normal', mono: 'monospace' },
-});
 
 export const Spacing = {
   half: 2,

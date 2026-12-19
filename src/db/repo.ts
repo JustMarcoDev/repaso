@@ -499,6 +499,7 @@ export async function cardStateCounts(db: SQLiteDatabase) {
 export async function getProfileStats(db: SQLiteDatabase, now = Date.now()) {
   const row = await db.getFirstAsync<{
     studySec: number | null;
+    longestSec: number | null;
     sessions: number;
     reviews: number;
     cards: number;
@@ -510,6 +511,7 @@ export async function getProfileStats(db: SQLiteDatabase, now = Date.now()) {
   }>(
     `SELECT
        (SELECT SUM(duration_sec) FROM study_sessions) AS studySec,
+       (SELECT MAX(duration_sec) FROM study_sessions) AS longestSec,
        (SELECT COUNT(*) FROM study_sessions) AS sessions,
        (SELECT COUNT(*) FROM reviews) AS reviews,
        (SELECT COUNT(*) FROM cards) AS cards,
@@ -524,6 +526,7 @@ export async function getProfileStats(db: SQLiteDatabase, now = Date.now()) {
   const streak = computeStreak(days, now);
   return {
     studyMinutes: Math.round((row?.studySec ?? 0) / 60),
+    longestSessionMinutes: Math.floor((row?.longestSec ?? 0) / 60),
     sessions: row?.sessions ?? 0,
     reviews: row?.reviews ?? 0,
     cards: row?.cards ?? 0,

@@ -55,7 +55,7 @@ function phaseMs(phase: Phase, d: Durations): number {
 }
 
 /** El estudio del cronómetro y del modo tiempo cuenta hacia arriba; lo demás es cuenta atrás. */
-export function countsUp(s: Pick<PomodoroState, 'mode' | 'phase'>) {
+function countsUp(s: Pick<PomodoroState, 'mode' | 'phase'>) {
   return s.mode !== 'countdown' && s.phase === 'work';
 }
 

@@ -60,10 +60,10 @@ export default function StatsScreen() {
   const { fresh, learning, young, mastered } = data.cards;
   const totalCards = fresh + learning + young + mastered;
   const segments = [
-    { label: 'Nuevas', value: fresh, color: theme.easy },
-    { label: 'Aprendiendo', value: learning, color: theme.hard },
-    { label: 'En repaso', value: young, color: theme.primary },
-    { label: 'Dominadas', value: mastered, color: theme.good },
+    { label: 'Nuevas', count: fresh, color: theme.easy },
+    { label: 'Aprendiendo', count: learning, color: theme.hard },
+    { label: 'En repaso', count: young, color: theme.primary },
+    { label: 'Dominadas', count: mastered, color: theme.good },
   ];
 
   return (
@@ -141,9 +141,9 @@ export default function StatsScreen() {
           <>
             <View style={styles.stackBar}>
               {segments
-                .filter((s) => s.value > 0)
+                .filter((s) => s.count > 0)
                 .map((s) => (
-                  <View key={s.label} style={{ flex: s.value, backgroundColor: s.color }} />
+                  <View key={s.label} style={{ flex: s.count, backgroundColor: s.color }} />
                 ))}
             </View>
             <View style={styles.legend}>
@@ -151,7 +151,7 @@ export default function StatsScreen() {
                 <View key={s.label} style={styles.legendItem}>
                   <ColorDot color={s.color} size={10} />
                   <ThemedText type="small">
-                    {s.label}: <ThemedText type="smallBold">{s.value}</ThemedText>
+                    {s.label}: <ThemedText type="smallBold">{s.count}</ThemedText>
                   </ThemedText>
                 </View>
               ))}

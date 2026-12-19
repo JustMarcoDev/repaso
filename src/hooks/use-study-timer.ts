@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useIsFocused } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Vibration } from 'react-native';
@@ -73,6 +73,7 @@ export function useStudyTimer() {
   const [clockStyle, setClockStyleState] = useState<ClockStyle>(DEFAULT_CLOCK_STYLE);
   const [now, setNow] = useState(clock);
   const stateRef = useRef<PomodoroState | null>(null);
+  const focused = useIsFocused();
 
   /** Guarda el estado y, si se terminó un bloque de estudio, la sesión. */
   const commit = useCallback(
@@ -112,11 +113,14 @@ export function useStudyTimer() {
     }, [db, commit]),
   );
 
-  const running = state?.status === 'running';
+  // Solo hace falta refrescar 4 veces por segundo si hay un contador a la vista: en el modo
+  // tiempo no se muestra, y en otra pantalla el fin de la cuenta atrás lo avisa la notificación
+  // (al volver, la carga de arriba lo pone al día).
+  const ticking = state?.status === 'running' && state.mode !== 'clock' && focused;
 
   // Refresca la pantalla y detecta el final de las cuentas atrás.
   useEffect(() => {
-    if (!running) return;
+    if (!ticking) return;
     const timer = setInterval(() => {
       const t = clock();
       setNow(t);
@@ -129,7 +133,7 @@ export function useStudyTimer() {
       }
     }, 250);
     return () => clearInterval(timer);
-  }, [running, durations, commit]);
+  }, [ticking, durations, commit]);
 
   const current = () => stateRef.current ?? state!;
 

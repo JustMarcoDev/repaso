@@ -2,25 +2,43 @@ import { router } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CLOCK_STYLES, LiveClock } from '@/components/clocks';
 import { Icon } from '@/components/icon';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useStudyTimer } from '@/hooks/use-study-timer';
-import { elapsedMs, formatClock } from '@/lib/pomodoro';
 
 /** Siempre en oscuro: es un reloj para dejar a la vista mientras se estudia. */
 const C = Colors.dark;
+/** Sin tocar la pantalla este tiempo, los botones se ocultan y solo queda el reloj. */
+const HIDE_AFTER_MS = 15_000;
 
 export default function FullscreenClockScreen() {
   useKeepAwake();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const timer = useStudyTimer();
-  const { state, now, clockStyle } = timer;
+  const { state, clockStyle } = timer;
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** Muestra los botones y reinicia la cuenta para ocultarlos. */
+  const wake = useCallback(() => {
+    setControlsVisible(true);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setControlsVisible(false), HIDE_AFTER_MS);
+  }, []);
+
+  useEffect(() => {
+    hideTimer.current = setTimeout(() => setControlsVisible(false), HIDE_AFTER_MS);
+    return () => {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+    };
+  }, []);
 
   // Aquí se permite girar la pantalla (si el móvil tiene el giro automático activado).
   useEffect(() => {
@@ -30,19 +48,28 @@ export default function FullscreenClockScreen() {
     };
   }, []);
 
+  const fade = useAnimatedStyle(() => ({ opacity: withTiming(controlsVisible ? 1 : 0, { duration: 400 }) }));
+
   const landscape = width > height;
   const size = landscape
-    ? Math.min(height - insets.top - insets.bottom - Spacing.four * 2, width * 0.48)
-    : Math.min(width - Spacing.four * 2, height * 0.5);
+    ? Math.min(height - insets.top - insets.bottom - Spacing.four * 2, width * 0.6)
+    : Math.min(width - Spacing.four * 2, height * 0.55);
 
-  const running = state?.status === 'running';
-  const subject = timer.subjects.find((s) => s.id === state?.subjectId);
-  const elapsed = state ? elapsedMs(state, now) : 0;
+  const status = state?.status ?? 'idle';
   const styleIndex = CLOCK_STYLES.findIndex((s) => s.value === clockStyle);
   const nextStyle = CLOCK_STYLES[(styleIndex + 1) % CLOCK_STYLES.length];
 
+  // Un toque mientras los botones están ocultos solo los vuelve a mostrar.
+  const press = (action: () => void) => () => {
+    if (!controlsVisible) return wake();
+    wake();
+    action();
+  };
+
   return (
-    <View
+    <Pressable
+      accessible={false}
+      onPress={wake}
       style={[
         styles.root,
         {
@@ -54,44 +81,68 @@ export default function FullscreenClockScreen() {
       ]}>
       <StatusBar hidden style="light" />
 
-      <View style={styles.topBar}>
-        <RoundButton icon="fullscreen-exit" label="Salir de pantalla completa" onPress={() => router.back()} />
+      <Animated.View style={[styles.topBar, fade]} pointerEvents={controlsVisible ? 'auto' : 'none'}>
+        <RoundButton icon="fullscreen-exit" label="Salir de pantalla completa" onPress={press(() => router.back())} />
         <RoundButton
           icon={nextStyle.icon}
           label={`Cambiar a reloj ${nextStyle.label.toLowerCase()}`}
-          onPress={() => timer.setClockStyle(nextStyle.value)}
+          onPress={press(() => timer.setClockStyle(nextStyle.value))}
         />
-      </View>
+      </Animated.View>
 
-      <View style={[styles.body, landscape && styles.bodyLandscape]}>
+      <View style={styles.body}>
         <LiveClock
           style={clockStyle}
           size={size}
           colors={{ face: C.backgroundElement, border: C.border, text: C.text, muted: C.textSecondary, accent: C.primary }}
         />
-
-        <View style={[styles.panel, landscape && { flex: 1, maxWidth: 360 }]}>
-          <Text style={styles.caption} numberOfLines={1}>
-            {running ? `Estudiando${subject ? ' · ' + subject.name : ''}` : 'Tiempo estudiado'}
-          </Text>
-          <Text style={styles.elapsed} accessibilityRole="timer">
-            {formatClock(elapsed, false)}
-          </Text>
-          {state && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={running ? timer.stopClock : timer.start}
-              style={({ pressed }) => [
-                styles.mainButton,
-                { backgroundColor: running ? C.danger : C.primary, opacity: pressed ? 0.8 : 1 },
-              ]}>
-              <Icon name={running ? 'stop' : 'play'} color={C.onPrimary} />
-              <Text style={styles.mainButtonText}>{running ? 'Detener' : 'Empezar'}</Text>
-            </Pressable>
-          )}
-        </View>
       </View>
-    </View>
+
+      {state && (
+        <Animated.View
+          style={[styles.controls, fade, landscape && styles.controlsLandscape]}
+          pointerEvents={controlsVisible ? 'auto' : 'none'}>
+          {status === 'idle' ? (
+            <MainButton icon="play" title="Empezar" color={C.primary} onPress={press(timer.start)} />
+          ) : (
+            <>
+              <MainButton
+                icon={status === 'running' ? 'pause' : 'play'}
+                title={status === 'running' ? 'Pausar' : 'Reanudar'}
+                color={C.backgroundSelected}
+                textColor={C.text}
+                onPress={press(status === 'running' ? timer.pause : timer.start)}
+              />
+              <MainButton icon="stop" title="Detener" color={C.danger} onPress={press(timer.stopClock)} />
+            </>
+          )}
+        </Animated.View>
+      )}
+    </Pressable>
+  );
+}
+
+function MainButton({
+  icon,
+  title,
+  color,
+  textColor = C.onPrimary,
+  onPress,
+}: {
+  icon: string;
+  title: string;
+  color: string;
+  textColor?: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.mainButton, { backgroundColor: color, opacity: pressed ? 0.8 : 1 }]}>
+      <Icon name={icon} color={textColor} />
+      <Text style={[styles.mainButtonText, { color: textColor }]}>{title}</Text>
+    </Pressable>
   );
 }
 
@@ -111,29 +162,20 @@ function RoundButton({ icon, label, onPress }: { icon: string; label: string; on
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.background },
   topBar: { flexDirection: 'row', justifyContent: 'space-between' },
-  body: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.five },
-  bodyLandscape: { flexDirection: 'row', gap: Spacing.five },
-  panel: { alignItems: 'center', gap: Spacing.two, alignSelf: 'stretch' },
-  caption: {
-    color: C.primary,
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-  },
-  elapsed: { color: C.text, fontSize: 48, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  body: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  controls: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.three },
+  controlsLandscape: { position: 'absolute', right: Spacing.four, bottom: Spacing.four },
   mainButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.two,
     minHeight: 56,
-    minWidth: 220,
+    minWidth: 150,
     borderRadius: Radius.pill,
     paddingHorizontal: Spacing.four,
-    marginTop: Spacing.two,
   },
-  mainButtonText: { color: C.onPrimary, fontSize: 17, fontWeight: '700' },
+  mainButtonText: { fontSize: 17, fontWeight: '700' },
   round: {
     width: 44,
     height: 44,

@@ -2,6 +2,7 @@ import { ACHIEVEMENTS, computeAchievements } from '../achievements';
 
 const ZERO = {
   studyMinutes: 0,
+  longestSessionMinutes: 0,
   sessions: 0,
   reviews: 0,
   cards: 0,
@@ -40,5 +41,15 @@ describe('computeAchievements', () => {
 
   it('has unique ids', () => {
     expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length);
+  });
+
+  it('unlocks the marathon only with a single long session', () => {
+    const byId = (stats: typeof ZERO) => Object.fromEntries(computeAchievements(stats).map((a) => [a.id, a]));
+    expect(byId({ ...ZERO, studyMinutes: 300, longestSessionMinutes: 90 })['long-session'].unlocked).toBe(false);
+    expect(byId({ ...ZERO, longestSessionMinutes: 125 })['long-session'].unlocked).toBe(true);
+  });
+
+  it('has 19 achievements', () => {
+    expect(ACHIEVEMENTS).toHaveLength(19);
   });
 });
