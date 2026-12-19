@@ -12,9 +12,10 @@ App móvil para estudiar: organiza tus asignaturas, guarda apuntes, memoriza con
 - **Notas** con búsqueda.
 - **Flashcards** con un algoritmo de repetición espaciada (variante de SM-2, como Anki): cada respuesta (*Otra vez / Difícil / Bien / Fácil*) decide cuándo vuelve la tarjeta.
 - **Repaso** diario, por asignatura o por tema, con límite configurable de tarjetas nuevas al día.
-- **Enfoque** en dos modos:
+- **Enfoque** en tres modos:
   - **Pomodoro** (cuenta atrás) con estudio y descanso.
   - **Cronómetro**: al pausar, pregunta si vas a descansar, solo pausas o terminas la sesión.
+  - **Tiempo**: la hora local siempre a la vista (reloj analógico, digital o minimalista) y un contador desde que empiezas hasta que detienes, con un aviso del tipo «Has estudiado 3 h 52 min». Se puede poner a pantalla completa y girar en horizontal.
   El tiempo se calcula con marcas de tiempo, así que es correcto aunque se bloquee la pantalla, y el estado sobrevive al cierre de la app.
 - **Progreso**: racha actual y mejor racha, minutos por asignatura (últimos 7 días), estado de las tarjetas y calendario de actividad.
 - **Perfil** con nombre y avatar, resumen de estadísticas y 15 **logros** con progreso.

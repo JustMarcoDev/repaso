@@ -2,6 +2,7 @@ import {
   advance,
   elapsedMs,
   finish,
+  formatStudied,
   setMode,
   takeBreak,
   initialPomodoro,
@@ -132,5 +133,43 @@ describe('stopwatch mode', () => {
   it('does not record less than a minute', () => {
     const s = pause(start(sw(), T0), T0 + 30_000);
     expect(finish(s, T0 + 30_000, D).finished).toBeNull();
+  });
+});
+
+describe('clock mode (tiempo)', () => {
+  const clockIdle = () => setMode(initialPomodoro(D), 'clock', D);
+
+  it('counts up from start and never finishes on its own', () => {
+    const s = start(clockIdle(), T0);
+    expect(elapsedMs(s, T0 + 90 * MIN)).toBe(90 * MIN);
+    expect(advance(s, T0 + 600 * MIN, D).state).toBe(s);
+  });
+
+  it('records the whole session when stopped (3 p.m. to 7 p.m.)', () => {
+    const s = { ...start(clockIdle(), T0), subjectId: 4 };
+    const { state, finished } = finish(s, T0 + 4 * 60 * MIN, D);
+    expect(finished).toEqual({ startedAt: T0, durationSec: 4 * 3600, subjectId: 4 });
+    expect(state.status).toBe('idle');
+    expect(state.mode).toBe('clock');
+    expect(elapsedMs(state, T0 + 5 * 60 * MIN)).toBe(0);
+  });
+
+  it('does not record sessions under a minute', () => {
+    const s = start(clockIdle(), T0);
+    expect(finish(s, T0 + 30_000, D).finished).toBeNull();
+  });
+});
+
+describe('formatStudied', () => {
+  it('abbreviates hours and minutes', () => {
+    expect(formatStudied((3 * 3600 + 52 * 60 + 17) * 1000)).toBe('3 h 52 min');
+    expect(formatStudied(2 * 3600 * 1000)).toBe('2 h');
+  });
+
+  it('shows seconds only under an hour', () => {
+    expect(formatStudied((52 * 60 + 5) * 1000)).toBe('52 min 5 s');
+    expect(formatStudied(52 * 60 * 1000)).toBe('52 min');
+    expect(formatStudied(45_900)).toBe('45 s');
+    expect(formatStudied(-5)).toBe('0 s');
   });
 });

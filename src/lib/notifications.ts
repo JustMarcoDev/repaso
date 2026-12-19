@@ -110,3 +110,21 @@ export async function schedulePomodoroEnd(at: number, phase: 'work' | 'break') {
 export async function cancelPomodoroEnd() {
   await Notifications.cancelScheduledNotificationAsync(POMODORO_ID).catch(() => {});
 }
+
+/**
+ * Aviso inmediato al detener el modo tiempo. Devuelve false si no se pudo mostrar
+ * (sin permiso o fallo de Expo Go), para que la pantalla lo enseñe de otra forma.
+ */
+export async function notifyStudied(title: string, body: string): Promise<boolean> {
+  try {
+    if (!(await ensureNotificationPermission())) return false;
+    await Notifications.scheduleNotificationAsync({
+      content: { title, body },
+      trigger: readyChannels.has(CHANNEL_POMODORO) ? { channelId: CHANNEL_POMODORO } : null,
+    });
+    return true;
+  } catch (e) {
+    console.warn('No se pudo mostrar el aviso de tiempo estudiado.', e);
+    return false;
+  }
+}

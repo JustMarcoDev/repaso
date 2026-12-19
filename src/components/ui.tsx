@@ -318,7 +318,12 @@ export function Segmented<T extends string>({
             onPress={() => onChange(o.value)}
             style={[styles.segment, active && { backgroundColor: theme.backgroundElement }]}>
             {o.icon ? <Icon name={o.icon} size={18} color={active ? theme.primary : theme.textSecondary} /> : null}
-            <ThemedText type="smallBold" themeColor={active ? 'text' : 'textSecondary'}>
+            <ThemedText
+              type="smallBold"
+              themeColor={active ? 'text' : 'textSecondary'}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={{ flexShrink: 1 }}>
               {o.label}
             </ThemedText>
           </Pressable>

@@ -5,12 +5,14 @@
  * - `stopwatch` (cronómetro): el estudio cuenta hacia arriba sin límite. Al pausar, el
  *   usuario decide si descansa (se guarda lo estudiado y empieza el descanso fijo) o si
  *   solo era una pausa. El descanso es siempre una cuenta atrás.
+ * - `clock` (tiempo): junto a la hora local, cuenta lo estudiado desde que se pulsa empezar
+ *   hasta que se detiene. No tiene descansos: detener guarda la sesión.
  *
  * El tiempo se calcula a partir de marcas de tiempo, nunca contando "ticks", así que es
  * correcto aunque la pantalla se bloquee o la app pase a segundo plano.
  */
 
-export type Mode = 'countdown' | 'stopwatch';
+export type Mode = 'countdown' | 'stopwatch' | 'clock';
 export type Phase = 'work' | 'break';
 export type Status = 'idle' | 'running' | 'paused';
 
@@ -52,9 +54,9 @@ function phaseMs(phase: Phase, d: Durations): number {
   return (phase === 'work' ? d.workMin : d.breakMin) * 60_000;
 }
 
-/** La fase de estudio del cronómetro cuenta hacia arriba; todo lo demás es cuenta atrás. */
-function countsUp(s: PomodoroState) {
-  return s.mode === 'stopwatch' && s.phase === 'work';
+/** El estudio del cronómetro y del modo tiempo cuenta hacia arriba; lo demás es cuenta atrás. */
+export function countsUp(s: Pick<PomodoroState, 'mode' | 'phase'>) {
+  return s.mode !== 'countdown' && s.phase === 'work';
 }
 
 function idle(mode: Mode, phase: Phase, d: Durations, subjectId: number | null): PomodoroState {
@@ -150,4 +152,28 @@ export function takeBreak(s: PomodoroState, now: number, d: Durations): Transiti
 /** Guarda lo estudiado y vuelve al principio, sin descanso. */
 export function finish(s: PomodoroState, now: number, d: Durations): Transition {
   return { state: reset(s, d), finished: sessionFor(s, now) };
+}
+
+/**
+ * Tiempo estudiado en palabras cortas: "3 h 52 min", "52 min", "45 s".
+ * Por encima de una hora se omiten los segundos.
+ */
+export function formatStudied(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return m > 0 ? `${h} h ${m} min` : `${h} h`;
+  if (m > 0) return s > 0 ? `${m} min ${s} s` : `${m} min`;
+  return `${s} s`;
+}
+
+/** Reloj "h:mm:ss" / "mm:ss". Las cuentas atrás redondean hacia arriba. */
+export function formatClock(ms: number, roundUp: boolean) {
+  const total = roundUp ? Math.ceil(ms / 1000) : Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mmss = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return h > 0 ? `${h}:${mmss}` : mmss;
 }

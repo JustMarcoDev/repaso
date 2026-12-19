@@ -1,6 +1,8 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { Colors } from '@/constants/theme';
@@ -8,6 +10,10 @@ import { migrateDbIfNeeded } from '@/db/migrations';
 import '@/lib/notifications';
 
 export default function RootLayout() {
+  // La app va en vertical; solo el reloj a pantalla completa permite girar.
+  useEffect(() => {
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+  }, []);
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const c = Colors[scheme];
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
@@ -41,6 +47,10 @@ export default function RootLayout() {
           <Stack.Screen name="card/edit" options={{ ...sheet, title: 'Tarjeta' }} />
           <Stack.Screen name="review" options={{ title: 'Repaso', gestureEnabled: false, animation: 'fade_from_bottom' }} />
           <Stack.Screen name="settings" options={{ title: 'Ajustes' }} />
+          <Stack.Screen
+            name="clock"
+            options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
+          />
           <Stack.Screen name="profile/edit" options={{ ...sheet, title: 'Editar perfil' }} />
         </Stack>
       </SQLiteProvider>
